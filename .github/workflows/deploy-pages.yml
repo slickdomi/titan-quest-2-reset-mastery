@@ -1,0 +1,71 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/src/**'
+      - 'tools/scripts/build-bundle.js'
+      - 'tools/scripts/build-web.js'
+      - 'web/template.html'
+      - 'web/app.js'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build web/index.html
+        run: |
+          node tools/scripts/build-bundle.js
+          node tools/scripts/build-web.js
+
+      - name: Verify the build produced a self-contained bundle
+        run: |
+          test -f web/index.html
+          if grep -q "require(" web/index.html; then
+            echo "web/index.html still references require() -- not browser-safe" >&2
+            exit 1
+          fi
+
+      - name: Stage Pages output (index.html only, no source files)
+        run: |
+          mkdir -p dist
+          cp web/index.html dist/index.html
+
+      - uses: actions/configure-pages@v5
+        with:
+          # Auto-enable Pages (Settings -> Pages -> Build and deployment ->
+          # Source: GitHub Actions) instead of requiring a one-time manual
+          # click first.
+          enablement: true
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

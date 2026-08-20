@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request: {}
+  workflow_dispatch: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build test image
+        run: docker build -t tq2-save-tools tools/
+
+      - name: Generate fake fixtures
+        run: |
+          docker run --rm -v "$PWD/tools:/app" -v "$PWD:/repo" -w /app \
+            tq2-save-tools node scripts/make-fake-saves.js /repo/fixtures-ci
+
+      - name: Round-trip test (byte-perfect parse + re-serialize)
+        run: |
+          for f in fixtures-ci/*.sav; do
+            echo "=== $f ==="
+            docker run --rm -v "$PWD/tools:/app" -v "$PWD/fixtures-ci:/data:ro" -w /app \
+              tq2-save-tools node scripts/roundtrip.js "/data/$(basename "$f")" | tee /tmp/rt.log
+            grep -q "ROUNDTRIP MATCH: true" /tmp/rt.log
+          done
+
+      - name: Mastery reset test (removes all chosen masteries)
+        run: |
+          # tools/out/ is what's actually bind-mounted to /app/out in the
+          # container below (tools/ -> /app), not a bare ./out at repo root.
+          mkdir -p tools/out
+          docker run --rm -v "$PWD/tools:/app" -v "$PWD/fixtures-ci:/data:ro" -w /app \
+            tq2-save-tools node scripts/test-reset.js \
+            /data/FakeHero_2024-01-01--00-00-00_Data_PlayerLocal.sav /app/out/reset.sav | tee /tmp/reset.log
+          grep -q "top-level struct still parses cleanly: true" /tmp/reset.log
+
+      - name: Selective mastery removal test (removes only one, keeps the other)
+        run: |
+          docker run --rm -v "$PWD/tools:/app" -v "$PWD/fixtures-ci:/data:ro" -w /app \
+            tq2-save-tools node scripts/test-remove-selected.js \
+            /data/FakeHero_2024-01-01--00-00-00_Data_PlayerLocal.sav | tee /tmp/selective.log
+          grep -q "selective removal test PASSED" /tmp/selective.log
+
+      - name: Build browser bundle
+        run: |
+          docker run --rm -v "$PWD/tools:/app" -v "$PWD/web:/web" -w /app \
+            tq2-save-tools node scripts/build-bundle.js
+          docker run --rm -v "$PWD/tools:/app" -v "$PWD/web:/web" -w /app \
+            tq2-save-tools node scripts/build-web.js
+          test -f web/index.html
+
+      - name: Build headless-browser test image
+        run: docker build -f tools/Dockerfile.browser -t tq2-save-tools-browser tools/
+
+      - name: Install puppeteer-core (into bind-mounted tools/, so it isn't shadowed)
+        run: |
+          docker run --rm -v "$PWD/tools:/app" -w /app tq2-save-tools-browser \
+            npm install --no-save puppeteer-core@23
+
+      - name: Real-browser end-to-end reset test (removes all)
+        run: |
+          docker run --rm -v "$PWD/tools:/app" -v "$PWD/web:/web:ro" -v "$PWD/fixtures-ci:/data:ro" -w /app \
+            tq2-save-tools-browser node scripts/browser-test.js \
+            /web/index.html /data/FakeHero_2024-01-01--00-00-00_Data_PlayerLocal.sav /app/out/browser_reset.sav | tee /tmp/browser.log
+          grep -q '"resetDisabled": false' /tmp/browser.log
+          grep -q "No masteries currently chosen." /tmp/browser.log
+
+      - name: Real-browser end-to-end reset test (removes only the selected one)
+        run: |
+          docker run --rm -v "$PWD/tools:/app" -v "$PWD/web:/web:ro" -v "$PWD/fixtures-ci:/data:ro" -w /app \
+            tq2-save-tools-browser node scripts/browser-test-selective.js \
+            /web/index.html /data/FakeHero_2024-01-01--00-00-00_Data_PlayerLocal.sav | tee /tmp/browser-selective.log
+          grep -q "SELECTIVE BROWSER TEST PASSED" /tmp/browser-selective.log

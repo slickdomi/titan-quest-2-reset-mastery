@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Titan Quest 2 — Mastery Reset Tool</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #0f1115;
+    --panel: #171a21;
+    --border: #2a2f3a;
+    --text: #e6e8ec;
+    --muted: #9aa3b2;
+    --accent: #6aa9ff;
+    --ok: #4fd18b;
+    --warn: #e8b74b;
+    --error: #ef6b6b;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f6f8;
+      --panel: #ffffff;
+      --border: #dde1e8;
+      --text: #1a1d24;
+      --muted: #5b6472;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 2rem 1rem 4rem;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
+  .subtitle { color: var(--muted); margin-top: 0; margin-bottom: 1.5rem; font-size: 0.95rem; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+  }
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 10px;
+    padding: 2rem 1rem;
+    text-align: center;
+    cursor: pointer;
+    color: var(--muted);
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .dropzone:hover, .dropzone.drag-active {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  .filename { margin-top: 0.5rem; font-size: 0.85rem; color: var(--muted); }
+  input[type=file] { display: none; }
+  ul#masteries { list-style: none; padding: 0; margin: 0.5rem 0 0; }
+  ul#masteries li {
+    padding: 0;
+    margin-bottom: 0.4rem;
+  }
+  ul#masteries li.empty {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+  ul#masteries label {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  ul#masteries label:hover { border-color: var(--accent); }
+  ul#masteries input[type=checkbox] {
+    display: inline-block;
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    accent-color: var(--accent);
+  }
+  .status { font-size: 0.9rem; margin: 0.75rem 0 0; line-height: 1.4; }
+  .status-info { color: var(--muted); }
+  .status-ok { color: var(--ok); }
+  .status-warn { color: var(--warn); }
+  .status-error { color: var(--error); }
+  button {
+    font: inherit;
+    padding: 0.6rem 1.1rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+    margin-right: 0.5rem;
+    margin-top: 0.75rem;
+  }
+  button:disabled {
+    background: var(--border);
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+  details { margin-top: 0.75rem; }
+  summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
+  #details {
+    white-space: pre-wrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
+    max-height: 200px;
+    overflow: auto;
+    margin-top: 0.5rem;
+  }
+  .warn-box {
+    border: 1px solid var(--warn);
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    font-size: 0.85rem;
+    color: var(--text);
+    background: color-mix(in srgb, var(--warn) 12%, transparent);
+  }
+  footer {
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    font-size: 0.85rem;
+  }
+  footer a {
+    color: var(--muted);
+    text-decoration: none;
+  }
+  footer a:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .path-row {
+    margin-bottom: 0.6rem;
+  }
+  .path-row:last-child { margin-bottom: 0; }
+  .path-label {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-bottom: 0.25rem;
+  }
+  .path-box {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.5rem 0.6rem;
+  }
+  .path-box code {
+    flex: 1;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8rem;
+    overflow-x: auto;
+    white-space: nowrap;
+    color: var(--text);
+  }
+  .copy-btn {
+    margin: 0;
+    padding: 0.35rem 0.7rem;
+    font-size: 0.8rem;
+    flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Titan Quest 2 — Mastery Reset Tool</h1>
+  <p class="subtitle">Removes one or both of your character's chosen masteries so they can be picked again. Runs entirely in your browser — no file is uploaded anywhere.</p>
+
+  <div class="warn-box">
+    <strong>Back up your save first.</strong> Copy your whole save folder somewhere safe before replacing anything with the output of this tool.
+  </div>
+
+  <div class="warn-box" style="margin-top:0.75rem;">
+    <strong>Load into single-player first.</strong> After replacing the file, load into a single-player game once to apply the change. It then works in multiplayer/co-op too.
+  </div>
+
+  <div class="panel" style="margin-top:1rem;">
+    <strong>Where's my save file?</strong>
+    <p class="subtitle" style="margin:0.25rem 0 0.75rem;">Paste the path for your OS into your file manager's address bar, then look for the <code>Data_PlayerLocal.sav</code> file inside.</p>
+
+    <div class="path-row">
+      <div class="path-label">Windows</div>
+      <div class="path-box">
+        <code id="pathWindows">%LOCALAPPDATA%\TQ2\Saved\SaveGames\</code>
+        <button class="copy-btn" data-copy-target="pathWindows" type="button">Copy</button>
+      </div>
+    </div>
+
+    <div class="path-row">
+      <div class="path-label">Linux (Steam Play / Proton)</div>
+      <div class="path-box">
+        <code id="pathLinux">~/.steam/steam/steamapps/compatdata/1154030/pfx/drive_c/users/steamuser/Local Settings/Application Data/TQ2/Saved/SaveGames/</code>
+        <button class="copy-btn" data-copy-target="pathLinux" type="button">Copy</button>
+      </div>
+    </div>
+    <p class="subtitle" style="margin:0.5rem 0 0;">If your Steam library isn't on the default drive, replace the <code>~/.steam/steam/</code> part with your library folder's path.</p>
+  </div>
+
+  <div class="panel" style="margin-top:1rem;">
+    <div class="dropzone" id="dropZone">
+      Click or drop your <code>Data_PlayerLocal.sav</code> file here
+      <input type="file" id="fileInput" accept=".sav">
+    </div>
+    <div class="filename" id="fileName"></div>
+    <div class="status" id="status"></div>
+    <details id="detailsBox"><summary>Technical details</summary><div id="details"></div></details>
+  </div>
+
+  <div class="panel">
+    <strong>Currently chosen masteries</strong>
+    <p class="subtitle" style="margin:0.25rem 0 0;">Pick which one(s) to remove.</p>
+    <ul id="masteries"></ul>
+    <button id="resetBtn" disabled>Remove selected masteries</button>
+    <button id="downloadBtn" disabled>Download modified save</button>
+  </div>
+
+  <footer>
+    <a href="https://github.com/slickdomi/titan-quest-2-reset-mastery/issues" target="_blank" rel="noopener">Report an issue</a>
+    <a href="https://domi.zip/" target="_blank" rel="noopener">domi.zip</a>
+    <a href="https://ko-fi.com/domi_zip" target="_blank" rel="noopener">Support on Ko-fi</a>
+  </footer>
+</div>
+<script>
+/* ==== bundled parser library (build/bundle.js) ==== */
+__BUNDLE__
+</script>
+<script>
+/* ==== UI logic (web/app.js) ==== */
+__APP__
+</script>
+</body>
+</html>
